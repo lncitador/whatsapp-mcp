@@ -13,6 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/lncitador/whatsapp-mcp/internal/store"
 )
 
 // bufferSize is how many events a subscriber may fall behind before the hub
@@ -31,6 +33,8 @@ type Event struct {
 	Text       string `json:"text"`
 	MediaType  string `json:"media_type"`
 	Filename   string `json:"filename"`
+	// Omitted from the JSON entirely when the message is not a reply.
+	store.Quote
 }
 
 // Subscription is a live feed of events. Read from C; call Unsubscribe (or
@@ -87,7 +91,7 @@ func Dropped() uint64 { return defaultHub.dropped.Load() }
 // sender may arrive as a bare user part ("5511999999999") on the live path or
 // as a full JID ("5511999999999@s.whatsapp.net") on the history-sync path; it
 // is normalized to the bare user part here so both look the same to clients.
-func PublishMessage(id, chatJID, chatName, sender string, isFromMe bool, ts time.Time, text, mediaType, filename string) {
+func PublishMessage(id, chatJID, chatName, sender string, isFromMe bool, ts time.Time, text, mediaType, filename string, quote store.Quote) {
 	Publish(Event{
 		ID:         id,
 		ChatJID:    chatJID,
@@ -99,6 +103,7 @@ func PublishMessage(id, chatJID, chatName, sender string, isFromMe bool, ts time
 		Text:       text,
 		MediaType:  mediaType,
 		Filename:   filename,
+		Quote:      quote,
 	})
 }
 

@@ -26,6 +26,16 @@ type NewMessage struct {
 	MediaKey                     []byte
 	FileSHA256, FileEncSHA256    []byte
 	FileLength                   uint64
+	Quote
+}
+
+// Quote identifies the message a reply points at. The zero value means the
+// message is not a reply. Text is a short excerpt, not the full original.
+type Quote struct {
+	QuotedMessageID string `json:"quoted_message_id,omitempty"`
+	QuotedSender    string `json:"quoted_sender,omitempty"`
+	QuotedText      string `json:"quoted_text,omitempty"`
+	QuotedMediaType string `json:"quoted_media_type,omitempty"`
 }
 
 type MediaInfo struct {
@@ -68,6 +78,10 @@ func Open() (*Store, error) {
 			file_sha256 BLOB,
 			file_enc_sha256 BLOB,
 			file_length INTEGER,
+			quoted_message_id TEXT,
+			quoted_sender TEXT,
+			quoted_text TEXT,
+			quoted_media_type TEXT,
 			PRIMARY KEY (id, chat_jid),
 			FOREIGN KEY (chat_jid) REFERENCES chats(jid)
 		);
@@ -91,11 +105,35 @@ func Open() (*Store, error) {
 		return nil, fmt.Errorf("create tables: %w", err)
 	}
 
+	if err := addQuoteColumns(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("add quote columns: %w", err)
+	}
+
 	if err := setupFTS(db); err != nil {
 		fmt.Printf("Warning: FTS5 setup failed (search will use LIKE fallback): %v\n", err)
 	}
 
 	return &Store{db: db, hasFTS: hasFTS(db)}, nil
+}
+
+// addQuoteColumns upgrades a messages table created before replies were
+// tracked. ADD COLUMN only touches the schema, so it is instant on large
+// databases, existing rows read as NULL, and older binaries keep working.
+func addQuoteColumns(db *sql.DB) error {
+	for _, col := range []string{"quoted_message_id", "quoted_sender", "quoted_text", "quoted_media_type"} {
+		var n int
+		if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('messages') WHERE name = ?", col).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			continue
+		}
+		if _, err := db.Exec("ALTER TABLE messages ADD COLUMN " + col + " TEXT"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -150,10 +188,12 @@ func (s *Store) StoreMessage(m NewMessage) error {
 	}
 	_, err := s.db.Exec(
 		`INSERT OR REPLACE INTO messages
-		(id, chat_jid, sender, content, timestamp, is_from_me, media_type, filename, url, media_key, file_sha256, file_enc_sha256, file_length)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(id, chat_jid, sender, content, timestamp, is_from_me, media_type, filename, url, media_key, file_sha256, file_enc_sha256, file_length,
+		quoted_message_id, quoted_sender, quoted_text, quoted_media_type)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		m.ID, m.ChatJID, m.Sender, m.Content, m.Timestamp, m.IsFromMe,
-		m.MediaType, m.Filename, m.URL, m.MediaKey, m.FileSHA256, m.FileEncSHA256, m.FileLength)
+		m.MediaType, m.Filename, m.URL, m.MediaKey, m.FileSHA256, m.FileEncSHA256, m.FileLength,
+		m.QuotedMessageID, m.QuotedSender, m.QuotedText, m.QuotedMediaType)
 	return err
 }
 

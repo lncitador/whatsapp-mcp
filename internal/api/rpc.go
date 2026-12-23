@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -259,7 +260,26 @@ func (s *Server) formatMessage(m store.Message) string {
 			sender = s.deps.Store.SenderName(m.Sender)
 		}
 	}
-	return out + "From: " + sender + ": " + prefix + sanitizeContent(m.Content) + "\n"
+	return out + "From: " + sender + ": " + s.formatQuote(m.Quote) + prefix + sanitizeContent(m.Content) + "\n"
+}
+
+// formatQuote renders the message a reply points at, or "" for a non-reply.
+func (s *Server) formatQuote(q store.Quote) string {
+	if q.QuotedMessageID == "" {
+		return ""
+	}
+	out := "[reply to "
+	if q.QuotedSender != "" {
+		out += s.deps.Store.SenderName(q.QuotedSender) + " - "
+	}
+	out += "Message ID: " + q.QuotedMessageID
+	if q.QuotedMediaType != "" {
+		out += " - " + q.QuotedMediaType
+	}
+	if q.QuotedText != "" {
+		out += fmt.Sprintf(" - %q", sanitizeContent(q.QuotedText))
+	}
+	return out + "] "
 }
 
 func (s *Server) enrichMessages(msgs []store.Message) []store.Message {

@@ -28,6 +28,7 @@ type Message struct {
 	ChatJID    string    `json:"chat_jid"`
 	ID         string    `json:"id"`
 	MediaType  string    `json:"media_type,omitempty"`
+	Quote
 }
 
 type Chat struct {
@@ -54,12 +55,15 @@ type ListMessagesArgs struct {
 }
 
 const messageCols = `messages.timestamp, messages.sender, IFNULL(chats.name,''), IFNULL(messages.content,''),
-	messages.is_from_me, chats.jid, messages.id, IFNULL(messages.media_type,'')`
+	messages.is_from_me, chats.jid, messages.id, IFNULL(messages.media_type,''),
+	IFNULL(messages.quoted_message_id,''), IFNULL(messages.quoted_sender,''),
+	IFNULL(messages.quoted_text,''), IFNULL(messages.quoted_media_type,'')`
 
 func scanMessage(rows interface{ Scan(...any) error }) (Message, error) {
 	var m Message
 	var ts any
-	if err := rows.Scan(&ts, &m.Sender, &m.ChatName, &m.Content, &m.IsFromMe, &m.ChatJID, &m.ID, &m.MediaType); err != nil {
+	if err := rows.Scan(&ts, &m.Sender, &m.ChatName, &m.Content, &m.IsFromMe, &m.ChatJID, &m.ID, &m.MediaType,
+		&m.QuotedMessageID, &m.QuotedSender, &m.QuotedText, &m.QuotedMediaType); err != nil {
 		return m, err
 	}
 	var err error

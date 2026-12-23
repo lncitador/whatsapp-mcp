@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/lncitador/whatsapp-mcp/internal/store"
 )
 
 func TestPublishWithoutSubscribersDoesNotPanic(t *testing.T) {
@@ -187,7 +189,7 @@ func TestPublishMessageNormalizesSenderAndName(t *testing.T) {
 			sub := Subscribe()
 			defer Unsubscribe(sub)
 
-			PublishMessage("id1", tt.chatJID, tt.chatName, tt.sender, tt.isFromMe, ts, "hello", "image", "x.jpg")
+			PublishMessage("id1", tt.chatJID, tt.chatName, tt.sender, tt.isFromMe, ts, "hello", "image", "x.jpg", store.Quote{})
 
 			select {
 			case evt := <-sub.C:

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lncitador/whatsapp-mcp/internal/store"
 	"github.com/lncitador/whatsapp-mcp/internal/stream"
 )
 
@@ -46,7 +47,7 @@ func TestWatchScriptEndToEnd(t *testing.T) {
 	// be broadcast before it subscribes.
 	waitForSubscribers(t, 1)
 	stream.PublishMessage("WATCHED", "5511999999999@s.whatsapp.net", "Alice", "5511999999999",
-		false, time.Now(), "from the script", "", "")
+		false, time.Now(), "from the script", "", "", store.Quote{})
 
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()

@@ -51,7 +51,9 @@ Each message is one line:
 
 Fields are pipe-separated: timestamp (RFC3339), direction (`in`/`out`), chat
 name + JID, sender, text, message id. Use the id and chat JID with
-`download_media` or `transcribe_media` for media messages.
+`download_media` or `transcribe_media` for media messages. This format does not
+show which message a reply quotes; `--json` does (`quoted_message_id`,
+`quoted_sender`, `quoted_text`, `quoted_media_type`).
 
 **Always pass `--timeout`** unless you intend to block forever — without it
 the script listens until killed.

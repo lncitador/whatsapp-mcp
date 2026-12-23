@@ -119,7 +119,7 @@ func registerTools(s *mcp.Server, baseURL string) {
 		Description: "Find a WhatsApp contact by name or phone number — ALWAYS use this first when the user mentions a person. Matches the phone's contact book, so real names work even without a recent chat. Returns each match's JID for use with the other tools. Multiple matches are all returned — ask the user to disambiguate."},
 		forward[searchContactsIn](baseURL, "search_contacts"))
 	mcp.AddTool(s, &mcp.Tool{Name: "list_messages",
-		Description: "Get WhatsApp messages matching criteria, with optional surrounding context."},
+		Description: "Get WhatsApp messages matching criteria, with optional surrounding context. Replies show the message they quote."},
 		forward[listMessagesIn](baseURL, "list_messages"))
 	mcp.AddTool(s, &mcp.Tool{Name: "list_chats",
 		Description: "List WhatsApp conversations (recent first). NOT for finding a person — use search_contacts for that; a contact without a recent conversation will not appear here."},
@@ -137,7 +137,7 @@ func registerTools(s *mcp.Server, baseURL string) {
 		Description: "Get the most recent message involving a contact."},
 		forward[lastInteractionIn](baseURL, "get_last_interaction"))
 	mcp.AddTool(s, &mcp.Tool{Name: "get_message_context",
-		Description: "Get the messages around a specific message."},
+		Description: "Get the messages around a specific message. Replies carry quoted_* fields identifying the message they quote."},
 		forward[messageContextIn](baseURL, "get_message_context"))
 	mcp.AddTool(s, &mcp.Tool{Name: "send_message",
 		Description: "Send a WhatsApp text message to a person or group. Optionally reply to a specific message using reply_to_message_id (obtainable from list_messages or get_message_context). For group replies, also provide reply_to_sender_jid."},

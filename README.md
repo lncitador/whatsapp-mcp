@@ -98,6 +98,20 @@ data: {"id":"MSG1","chat_jid":"5511999999999@s.whatsapp.net","chat_name":"Alice"
        "media_type":"","filename":""}
 ```
 
+When the message is a reply, the event also identifies the quoted message:
+
+| Field | Content |
+|-------|---------|
+| `quoted_message_id` | ID of the quoted message |
+| `quoted_sender` | Who wrote it, in the same format as `sender` |
+| `quoted_text` | Its text or caption, on one line, cut at 200 characters |
+| `quoted_media_type` | `image`, `video`, `audio`, `document` or `sticker` when it is media |
+
+Empty fields are omitted: a message that is not a reply has none of them, and
+a reply to a photo without a caption has no `quoted_text`. Test for
+`quoted_message_id` to detect a reply. Messages stored before this feature
+existed carry no quote.
+
 Query filters (all optional): `chat_jid` restricts to one chat, `from_me=true|false`
 restricts direction, `include_media=false` skips messages carrying media. The
 stream sends a `:` comment every 15s as a keepalive, and is exempt from the
@@ -114,6 +128,8 @@ format — see `skills/whatsapp/SKILL.md`.
 ### New Features (vs upstream)
 
 - **Reply support**: `send_message` accepts `reply_to_message_id` and `reply_to_sender_jid` to quote-reply to specific messages
+- **Quoted messages**: `list_messages`, `get_message_context` and the live
+  stream show which message a reply is answering
 - **Group management**: `create_group` and `leave_group` tools for WhatsApp group operations
 - **Sender names**: `list_messages` and `list_chats` include resolved `sender_name` / `last_sender_name` fields
 - **LID normalization**: Automatic resolution of WhatsApp LID addresses to phone numbers

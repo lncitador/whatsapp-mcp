@@ -104,6 +104,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			evt.Text = sanitizeContent(evt.Text)
 			evt.ChatName = sanitizeContent(evt.ChatName)
 			evt.SenderName = sanitizeContent(evt.SenderName)
+			evt.QuotedText = sanitizeContent(evt.QuotedText)
 			payload, err := json.Marshal(evt)
 			if err != nil {
 				continue

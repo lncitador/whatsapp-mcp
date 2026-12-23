@@ -16,6 +16,7 @@ import (
 	waProto "go.mau.fi/whatsmeow/binary/proto"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"github.com/lncitador/whatsapp-mcp/internal/config"
 	"github.com/lncitador/whatsapp-mcp/internal/store"
@@ -164,6 +165,55 @@ func describeMessage(msg *waProto.Message) (storable, bool) {
 		return storable{}, false
 	}
 	return s, true
+}
+
+// quotedExcerptRunes caps the quoted text we keep: enough to recognize the
+// original without storing long messages twice.
+const quotedExcerptRunes = 200
+
+// replyContext returns the ContextInfo of the message being replied to, or nil
+// when msg is not a reply. Reflection for the same reason as
+// populatedMessageFields: some 35 message types carry a ContextInfo.
+func replyContext(msg *waProto.Message) *waProto.ContextInfo {
+	var found *waProto.ContextInfo
+	msg.ProtoReflect().Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		if fd.Message() == nil || fd.IsList() || fd.IsMap() {
+			return true
+		}
+		if m, ok := v.Message().Interface().(interface{ GetContextInfo() *waProto.ContextInfo }); ok {
+			// ContextInfo also carries mentions and forwards; only a StanzaID
+			// makes it a reply.
+			if ci := m.GetContextInfo(); ci.GetStanzaID() != "" {
+				found = ci
+			}
+		}
+		return found == nil
+	})
+	return found
+}
+
+// describeQuote extracts which message msg replies to, if any.
+func (c *Client) describeQuote(msg *waProto.Message) store.Quote {
+	ci := replyContext(msg)
+	if ci == nil {
+		return store.Quote{}
+	}
+	q := store.Quote{QuotedMessageID: ci.GetStanzaID()}
+	// Same shape as the message's own sender: the bare number.
+	if jid, err := types.ParseJID(c.resolveToPN(ci.GetParticipant())); err == nil {
+		q.QuotedSender = jid.User
+	}
+	// The quoted message can come in the same wrappers (ephemeral, view-once,
+	// document with caption) as a message of its own.
+	quoted := (&events.Message{RawMessage: ci.GetQuotedMessage()}).UnwrapRaw().Message
+	if s, ok := describeMessage(quoted); ok {
+		q.QuotedMediaType = s.mediaType
+		q.QuotedText = strings.Join(strings.Fields(s.content), " ")
+		if r := []rune(q.QuotedText); len(r) > quotedExcerptRunes {
+			q.QuotedText = string(r[:quotedExcerptRunes]) + "…"
+		}
+	}
+	return q
 }
 
 // controlOnlyMessage reports whether msg is a protocol/control payload that by
@@ -352,6 +402,8 @@ func (c *Client) handleMessage(msg *events.Message) {
 		return
 	}
 
+	quote := c.describeQuote(msg.Message)
+
 	// Resolved only for messages we keep: chatName can hit the network for
 	// groups, and a dropped message should not pay for that.
 	name := c.chatName(msg.Info.Chat, chatJID, nil, sender)
@@ -376,12 +428,13 @@ func (c *Client) handleMessage(msg *events.Message) {
 		FileSHA256:    s.fileSHA256,
 		FileEncSHA256: s.fileEncSHA256,
 		FileLength:    s.fileLength,
+		Quote:         quote,
 	})
 	if err != nil {
 		c.logger.Warnf("Failed to store message: %v", err)
 		recordDrop("store_error:live")
 	} else {
-		stream.PublishMessage(msg.Info.ID, chatJID, name, sender, msg.Info.IsFromMe, msg.Info.Timestamp, s.content, s.mediaType, s.filename)
+		stream.PublishMessage(msg.Info.ID, chatJID, name, sender, msg.Info.IsFromMe, msg.Info.Timestamp, s.content, s.mediaType, s.filename, quote)
 
 		timestamp := msg.Info.Timestamp.Format("2006-01-02 15:04:05")
 		direction := "←"
@@ -667,6 +720,8 @@ func (c *Client) handleHistorySync(hs *events.HistorySync) {
 				sender = senderJID[:i]
 			}
 
+			quote := c.describeQuote(evt.Message)
+
 			ensureChat(evt.Info.Timestamp)
 
 			if err := c.st.StoreMessage(store.NewMessage{
@@ -683,6 +738,7 @@ func (c *Client) handleHistorySync(hs *events.HistorySync) {
 				FileSHA256:    s.fileSHA256,
 				FileEncSHA256: s.fileEncSHA256,
 				FileLength:    s.fileLength,
+				Quote:         quote,
 			}); err != nil {
 				recordDrop("store_error:history")
 				c.logger.Warnf("Failed to store history message %s in %s: %v", evt.Info.ID, chatJID, err)
@@ -690,7 +746,7 @@ func (c *Client) handleHistorySync(hs *events.HistorySync) {
 			}
 
 			syncedCount++
-			stream.PublishMessage(evt.Info.ID, chatJID, resolvedName, sender, evt.Info.IsFromMe, evt.Info.Timestamp, s.content, s.mediaType, s.filename)
+			stream.PublishMessage(evt.Info.ID, chatJID, resolvedName, sender, evt.Info.IsFromMe, evt.Info.Timestamp, s.content, s.mediaType, s.filename, quote)
 
 			if s.mediaType != "" {
 				c.logger.Infof("Stored message: [%s] %s -> %s: [%s: %s] %s",

@@ -204,6 +204,8 @@ func (c *Client) storeOutgoing(recipient types.JID, resp whatsmeow.SendResponse,
 		return
 	}
 
+	quote := c.describeQuote(msg)
+
 	ts := resp.Timestamp
 	if ts.IsZero() {
 		ts = time.Now()
@@ -236,11 +238,12 @@ func (c *Client) storeOutgoing(recipient types.JID, resp whatsmeow.SendResponse,
 		FileSHA256:    s.fileSHA256,
 		FileEncSHA256: s.fileEncSHA256,
 		FileLength:    s.fileLength,
+		Quote:         quote,
 	}); err != nil {
 		c.logger.Warnf("Failed to store sent message %s: %v", resp.ID, err)
 		return
 	}
 
-	stream.PublishMessage(string(resp.ID), chatJID, name, sender, true, ts, s.content, s.mediaType, s.filename)
+	stream.PublishMessage(string(resp.ID), chatJID, name, sender, true, ts, s.content, s.mediaType, s.filename, quote)
 	c.logger.Infof("[%s] → %s: %s", ts.Format("2006-01-02 15:04:05"), chatJID, s.content)
 }

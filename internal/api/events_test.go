@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lncitador/whatsapp-mcp/internal/store"
 	"github.com/lncitador/whatsapp-mcp/internal/stream"
 )
 
@@ -95,7 +96,7 @@ func TestEventsStreamDeliversPublishedMessage(t *testing.T) {
 	waitForSubscribers(t, 1)
 
 	stream.PublishMessage("MSG1", "5511999999999@s.whatsapp.net", "Alice", "5511999999999",
-		false, time.Date(2026, 7, 31, 23, 12, 3, 0, time.UTC), "hello there", "", "")
+		false, time.Date(2026, 7, 31, 23, 12, 3, 0, time.UTC), "hello there", "", "", store.Quote{})
 
 	evt := readEvent(t, br)
 	if evt.ID != "MSG1" || evt.Text != "hello there" {
@@ -133,35 +134,35 @@ func TestEventsStreamFilters(t *testing.T) {
 		{
 			name: "chat_jid drops other chats", query: "?chat_jid=" + alice, want: "WANTED",
 			publish: func() {
-				stream.PublishMessage("OTHER", group, "Team", "5511888888888", false, time.Now(), "noise", "", "")
-				stream.PublishMessage("WANTED", alice, "Alice", "5511999999999", false, time.Now(), "hi", "", "")
+				stream.PublishMessage("OTHER", group, "Team", "5511888888888", false, time.Now(), "noise", "", "", store.Quote{})
+				stream.PublishMessage("WANTED", alice, "Alice", "5511999999999", false, time.Now(), "hi", "", "", store.Quote{})
 			},
 		},
 		{
 			name: "from_me=false drops outgoing", query: "?from_me=false", want: "WANTED",
 			publish: func() {
-				stream.PublishMessage("OTHER", alice, "Alice", "me", true, time.Now(), "sent", "", "")
-				stream.PublishMessage("WANTED", alice, "Alice", "5511999999999", false, time.Now(), "hi", "", "")
+				stream.PublishMessage("OTHER", alice, "Alice", "me", true, time.Now(), "sent", "", "", store.Quote{})
+				stream.PublishMessage("WANTED", alice, "Alice", "5511999999999", false, time.Now(), "hi", "", "", store.Quote{})
 			},
 		},
 		{
 			name: "from_me=true drops incoming", query: "?from_me=true", want: "WANTED",
 			publish: func() {
-				stream.PublishMessage("OTHER", alice, "Alice", "5511999999999", false, time.Now(), "in", "", "")
-				stream.PublishMessage("WANTED", alice, "Alice", "me", true, time.Now(), "out", "", "")
+				stream.PublishMessage("OTHER", alice, "Alice", "5511999999999", false, time.Now(), "in", "", "", store.Quote{})
+				stream.PublishMessage("WANTED", alice, "Alice", "me", true, time.Now(), "out", "", "", store.Quote{})
 			},
 		},
 		{
 			name: "include_media=false drops media", query: "?include_media=false", want: "WANTED",
 			publish: func() {
-				stream.PublishMessage("OTHER", alice, "Alice", "5511999999999", false, time.Now(), "", "image", "x.jpg")
-				stream.PublishMessage("WANTED", alice, "Alice", "5511999999999", false, time.Now(), "text only", "", "")
+				stream.PublishMessage("OTHER", alice, "Alice", "5511999999999", false, time.Now(), "", "image", "x.jpg", store.Quote{})
+				stream.PublishMessage("WANTED", alice, "Alice", "5511999999999", false, time.Now(), "text only", "", "", store.Quote{})
 			},
 		},
 		{
 			name: "include_media=true keeps media", query: "?include_media=true", want: "WANTED",
 			publish: func() {
-				stream.PublishMessage("WANTED", alice, "Alice", "5511999999999", false, time.Now(), "", "image", "x.jpg")
+				stream.PublishMessage("WANTED", alice, "Alice", "5511999999999", false, time.Now(), "", "image", "x.jpg", store.Quote{})
 			},
 		},
 	}
@@ -190,7 +191,7 @@ func TestEventsStreamSanitizesContent(t *testing.T) {
 
 	// Zero-width space and a right-to-left override, as stripped by the RPC path.
 	stream.PublishMessage("MSG1", "5511999999999@s.whatsapp.net", "Al​ice", "5511999999999",
-		false, time.Now(), "he‮llo", "", "")
+		false, time.Now(), "he‮llo", "", "", store.Quote{})
 
 	evt := readEvent(t, br)
 	if evt.Text != "hello" {
